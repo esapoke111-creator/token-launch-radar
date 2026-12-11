@@ -19,6 +19,24 @@ Build the best token launch radar. It reads a sealed snapshot of every protocol 
 
 The board covers all 40 watchlist protocols plus every other rankable pre-token protocol in the snapshot (198 rows). Live-token protocols are set aside with their market caps shown — they price the comparables, they are never ranked as pre-token.
 
+## Top of the board
+
+From the sealed snapshot, the five highest implied launch values are all protocols that record no token:
+
+| Rank | Protocol | Category | TVL | Implied value |
+| --- | --- | --- | --- | --- |
+| 1 | Steakhouse Financial | Risk Curators | $2,753,981,495 | $384,139,645 |
+| 2 | Sentora Curator | Risk Curators | $2,757,585,593 | $358,303,806 |
+| 3 | Gauntlet | Risk Curators | $1,577,685,462 | $228,784,255 |
+| 4 | Veda | Onchain Capital Allocator | $1,563,415,482 | $180,330,805 |
+| 5 | USDD | CDP | $1,055,793,606 | $146,397,134 |
+
+Risk curators lead because their category multiple is the highest in the snapshot: live-token curators trade at the richest market-cap / TVL, and the three biggest pre-token curators each hold over $1.5B of TVL. The full board runs from $384,139,645 down to $454,262 — the long tail is real, and the dashboard lets you filter it by category, chain and implied value instead of trusting the top five alone.
+
+## Farm plans
+
+Every row ships a six-step farm plan written for that protocol's category: which chain to use and what it costs in gas, how much capital the step expects, how many days to hold, and what to watch for before the next step. A lending farm reads differently from a perps farm or a bridge farm, so the steps are generated per category group, not copied from one template. Open any row in the dashboard to see its plan, its full equation with the numbers filled in, and its chains.
+
 ## Run it
 
 ```sh
