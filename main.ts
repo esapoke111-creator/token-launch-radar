@@ -97,7 +97,18 @@ function copyFiles(from: string, to: string): string[] {
 }
 
 copyFiles(join(here, 'dashboard'), join(out, 'dashboard'));
-const shots = copyFiles(join(here, 'screenshots'), join(out, 'screenshots'));
+// Screenshots ship as base64 text (screenshots/*.jpg.b64) so the repository stays text-only;
+// decode them into /output/screenshots as real JPEGs for the dossier.
+const shotsDir = join(out, 'screenshots');
+mkdirSync(shotsDir, { recursive: true });
+const shots: string[] = [];
+for (const name of readdirSync(join(here, 'screenshots')).sort()) {
+  if (!name.endsWith('.jpg.b64')) continue;
+  const imageName = name.slice(0, -'.b64'.length);
+  const bytes = Buffer.from(readFileSync(join(here, 'screenshots', name), 'utf8').replace(/\s+/g, ''), 'base64');
+  writeFileSync(join(shotsDir, imageName), bytes);
+  shots.push(imageName);
+}
 if (shots.length < 3) {
   process.stderr.write(`token radar: screenshots/ holds ${shots.length} image${shots.length === 1 ? '' : 's'}: hand in 3, the board, a detail view and a filtered view\n`);
   process.exit(1);
