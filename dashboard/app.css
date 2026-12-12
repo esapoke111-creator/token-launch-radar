@@ -106,7 +106,13 @@ tbody tr[data-selected="true"] { background: var(--surface2); }
 .steps b { display: block; font-weight: 500; }
 .cost { color: var(--muted); font-size: 12px; font-family: var(--font-num); }
 .why { color: var(--muted); font-size: 13px; margin-top: 8px; }
+.evidence { padding: 20px; margin: 0 0 24px; }
+.evidence h2 { font-size: 20px; margin-bottom: 6px; }
+.evidence .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 32px; border-left: 0; padding-left: 0; margin-top: 14px; }
+.evidence .fact { display: grid; gap: 2px; }
+.evidence .fact b { font-size: 18px; color: var(--accent); }
 @media (max-width: 900px) {
+  .evidence .facts { grid-template-columns: 1fr; }
   .shell { padding: 16px; }
   .lede { grid-template-columns: 1fr; gap: 16px; }
   .facts { border-left: 0; border-top: 1px solid var(--border); padding-left: 0; padding-top: 16px; }

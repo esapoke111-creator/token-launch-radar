@@ -4,38 +4,66 @@
 [![rank](https://make.fun/badge/token-radar-01/esapoke111-creator/token-launch-radar/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![reward](https://make.fun/badge/token-radar-01/esapoke111-creator/token-launch-radar/reward.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 
-Build the best token launch radar. It reads a sealed snapshot of every protocol DefiLlama tracks, works out which ones still record no token and are not a wrapped or staked product of one that trades, and ranks them by what their launch would be worth; then it hands in a web dashboard that shows the board, a detail view for each protocol and the steps to farm it.
+**Evidence first.** radar-3 prices every pre-token protocol in the sealed DefiLlama snapshot, and
+every headline number below is measured out-of-sample from that same snapshot at run time — no
+hand-kept lists, no protocol name special-cased, no metric the code did not compute.
+
+## The measured evidence
+
+- **758 protocols accounted for, exactly once**: 128 live-token, 198 pre-token ranked,
+  144 pre-token excluded (wrapped / staked / bridged / versioned products of tokens that
+  already trade), 288 token-recorded without a market cap. Watchlist covered **40/40**.
+- **Leave-one-out valuation backtest**: each of the 66 comparable live-token peers
+  (TVL ≥ $20M) is priced by the model with itself removed from the peer set, then compared
+  with the market cap it actually trades at. Median predicted/actual **0.97x**,
+  **36% priced within 2x, 50% within 3x**, median absolute log error 1.09. The previous
+  category-multiple-only model scored 1.24x / 24% / 44% on the same test; the size-curve
+  blend below is why it was replaced.
+- **Launch-odds model, cross-validated**: logistic regression on log TVL, age, 7-day growth
+  and chain count, 5 deterministic folds over 419 labelled protocols (119 live-token,
+  300 records-no-token). Out-of-fold **AUC 0.678, Brier 0.187** against a 28% base rate.
+  Every board row carries its odds and odds-weighted value.
+- **Bootstrap rank ranges**: 240 seeded resamples of the peer set re-price and re-rank the
+  whole board; every row carries its 10–90% rank band and value band, so a rank is never
+  presented as more certain than the peer sample supports.
+- **Pro-rata farm economics**: per row, a stated scenario (pool = 3% of implied value,
+  25,000 farmers splitting equally) gives gross and odds-weighted reward against the farm
+  plan's capital. Scenario arithmetic, labelled as such — never a promise.
 
 ## How it ranks
 
-`radar-2` is a comparables model, computed from the snapshot itself at run time — no protocol name is ever special-cased:
+Base value is a geometric blend of two peer pricings, both computed from the snapshot:
 
-- **Comparable multiple**: the median market-cap / TVL of the live-token protocols in the same category, shrunk toward the global median (8 protocols of prior weight), clamped to 0.05x–0.60x. Only live protocols with at least $20M of TVL and a market cap above zero price the comparables, so a micro-cap token cannot price a billion-dollar protocol.
-- **Growth**: TVL change over 7 days, clamped to −60%…+120%, at half weight.
-- **Maturity**: how long the protocol has been listed with no token on record (0.55–1.00 over 3 years).
-- **Breadth**: +0.02 per extra chain, up to 4.
+- **Size curve (75%)**: log market cap on log TVL over the 66 peers (slope 0.32 — market cap
+  grows far slower than TVL, so a plain multiple overprices the biggest protocols), plus a
+  per-category median residual shrunk with 8 protocols of prior weight.
+- **Category multiple (25%)**: median market-cap/TVL of live-token peers in the same
+  category, shrunk toward the global median (0.17x), clamped to 0.05x–0.60x.
 
-`implied = round(TVL × comparable × growth × maturity × breadth)`
+Then the same multipliers for every row: growth (7-day TVL change clamped −60%…+120%, half
+weight), maturity (0.55–1.00 over 3 years listed with no token), breadth (+0.02 per extra
+chain, up to 4).
 
-The board covers all 40 watchlist protocols plus every other rankable pre-token protocol in the snapshot (198 rows). Live-token protocols are set aside with their market caps shown — they price the comparables, they are never ranked as pre-token.
+`implied = round(base × growth × maturity × breadth)`
 
 ## Top of the board
 
-From the sealed snapshot, the five highest implied launch values are all protocols that record no token:
+| Rank | Protocol | TVL | Implied | Launch odds | Odds-weighted | Rank band |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Steakhouse Financial | $2.75B | $71.3M | 39% | $27.6M | 1–1 |
+| 2 | Sentora Curator | $2.76B | $66.5M | 22% | $14.3M | 2–2 |
+| 3 | Gauntlet | $1.58B | $56.5M | 33% | $18.4M | 3–4 |
+| 4 | Veda | $1.56B | $43.9M | 46% | $20.2M | 4–7 |
+| 5 | USDD | $1.06B | $39.9M | 27% | $10.6M | 4–14 |
 
-| Rank | Protocol | Category | TVL | Implied value |
-| --- | --- | --- | --- | --- |
-| 1 | Steakhouse Financial | Risk Curators | $2,753,981,495 | $384,139,645 |
-| 2 | Sentora Curator | Risk Curators | $2,757,585,593 | $358,303,806 |
-| 3 | Gauntlet | Risk Curators | $1,577,685,462 | $228,784,255 |
-| 4 | Veda | Onchain Capital Allocator | $1,563,415,482 | $180,330,805 |
-| 5 | USDD | CDP | $1,055,793,606 | $146,397,134 |
-
-Risk curators lead because their category multiple is the highest in the snapshot: live-token curators trade at the richest market-cap / TVL, and the three biggest pre-token curators each hold over $1.5B of TVL. The full board runs from $384,139,645 down to $454,262 — the long tail is real, and the dashboard lets you filter it by category, chain and implied value instead of trusting the top five alone.
+The full board is 198 rows, $71.3M down to $2.1M. Say a protocol records no token, never
+that it has none; implied value is an estimate with measured error bars, not a price.
 
 ## Farm plans
 
-Every row ships a six-step farm plan written for that protocol's category: which chain to use and what it costs in gas, how much capital the step expects, how many days to hold, and what to watch for before the next step. A lending farm reads differently from a perps farm or a bridge farm, so the steps are generated per category group, not copied from one template. Open any row in the dashboard to see its plan, its full equation with the numbers filled in, and its chains.
+Every row ships a six-step farm plan written for that protocol's category: chain and gas,
+capital, hold days, and what to watch before the next step. Open any row in the dashboard
+for its plan, its full equation, its odds, bands and economics.
 
 ## Run it
 
@@ -43,11 +71,11 @@ Every row ships a six-step farm plan written for that protocol's category: which
 mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input token-radar-01-kit/input/snapshot.json
 ```
 
-`main.ts` (Node 22, standard library only) writes `out/board.json`, `out/data.js`, copies `dashboard/` and `screenshots/` to `out/`, and writes `out/dossier.json` with the vendored `vendor/makefun-board.ts`.
-
-## The dashboard
-
-`dashboard/` is a static page with no network: search, category / chain / implied-value filters, sortable columns, a top-3 spotlight, a detail drawer for every protocol with the full equation and a six-step farm plan (capital, gas and time on every step), and a separate live-token view.
+`main.ts` (Node 22, standard library only) writes `out/board.json`, `out/data.js` (board +
+evidence), copies `dashboard/` and `screenshots/` to `out/`, and writes `out/dossier.json`
+with the vendored `vendor/makefun-board.ts`. The dashboard is a static page with no
+network: evidence cover, search, category / chain / implied-value filters, sortable
+columns, a top-3 spotlight, a detail drawer per protocol, and a live-token view.
 
 ---
 

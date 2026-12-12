@@ -16,6 +16,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSyn
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { boardIssue, buildRadar, dataScript, parseSnapshot } from './lib/model.ts';
+import { bootstrapBands, evidenceOf, farmEconomics, oddsModel } from './lib/evidence.ts';
 import { buildDossier } from './vendor/makefun-board.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -51,7 +52,34 @@ if (issue !== null) {
 
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'board.json'), `${JSON.stringify({ rows: board })}\n`);
-writeFileSync(join(out, 'data.js'), dataScript(radar));
+
+// radar-3 evidence layer: out-of-sample checks computed from the snapshot itself, attached to
+// the dashboard data. board.json keeps the gate's exact row shape; the evidence rides in data.js.
+const evidence = evidenceOf(snapshot, board);
+const odds = oddsModel(snapshot);
+const bands = bootstrapBands(snapshot, board, evidence.bootstrap_draws);
+const bySlug = new Map(snapshot.protocols.map((p) => [p.slug, p]));
+const capitalOf = (tvl: number): number => (tvl >= 5e9 ? 250 : tvl >= 1e9 ? 150 : tvl >= 1e8 ? 100 : 50);
+const enriched = {
+  ...radar,
+  evidence,
+  rows: radar.rows.map((row) => {
+    const protocol = bySlug.get(row.slug)!;
+    const launchOdds = odds.oddsFor(protocol);
+    const band = bands.get(row.slug)!;
+    return {
+      ...row,
+      launch_odds: launchOdds,
+      expected_value_usd: Math.round(row.implied_value_usd * launchOdds),
+      rank_lo: band.rank_lo,
+      rank_hi: band.rank_hi,
+      value_lo_usd: band.value_lo,
+      value_hi_usd: band.value_hi,
+      economics: farmEconomics(row.implied_value_usd, launchOdds, capitalOf(row.tvl_usd)),
+    };
+  }),
+};
+writeFileSync(join(out, 'data.js'), dataScript(enriched as typeof radar));
 
 /** Copy one directory's regular files into `to`, skipping names that start with a dot. */
 function copyFiles(from: string, to: string): string[] {
