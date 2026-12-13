@@ -4,7 +4,7 @@
 [![rank](https://make.fun/badge/token-radar-01/esapoke111-creator/token-launch-radar/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![reward](https://make.fun/badge/token-radar-01/esapoke111-creator/token-launch-radar/reward.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 
-**Evidence first.** radar-4 prices every pre-token protocol in the sealed DefiLlama snapshot, and
+**Evidence first.** radar-5 prices every pre-token protocol in the sealed DefiLlama snapshot, and
 every headline number below is measured out-of-sample from that same snapshot at run time — no
 hand-kept lists, no protocol name special-cased, no metric the code did not compute.
 
@@ -19,14 +19,19 @@ hand-kept lists, no protocol name special-cased, no metric the code did not comp
   **36% priced within 2x, 50% within 3x**, median absolute log error 1.09. The previous
   category-multiple-only model scored 1.24x / 24% / 44% on the same test; the size-curve
   blend below is why it was replaced.
-- **Launch-odds model, cross-validated**: logistic regression on log TVL, age, 7-day growth,
-  chain count, the category's shrunk live-token base rate (fitted on training folds only)
-  and missing-record indicators (no listed date / no 7-day change on record — 27% of
-  live-token protocols lack a listed date, 6% of records-no-token ones), 5 deterministic
-  folds over 419 labelled protocols (119 live-token, 300 records-no-token). Out-of-fold
-  **AUC 0.786, Brier 0.162** against a 28% base rate — 20% Brier skill over always guessing
-  the base rate. radar-3's four-feature model scored AUC 0.678 / Brier 0.187 on the same
-  folds; the gain held under three other fold seeds and 10-fold splits (AUC 0.783–0.797).
+- **Launch-odds model, cross-validated**: logistic regression on log TVL and its curvature
+  around $100M, age with young (<180d) / old (>1095d) flags, 7-day growth, chain count,
+  the category's and the chains' shrunk live-token base rates (both fitted on training
+  folds only) and missing-record indicators (no listed date / no 7-day change on record —
+  27% of live-token protocols lack a listed date, 6% of records-no-token ones), 5
+  deterministic folds over 419 labelled protocols (119 live-token, 300 records-no-token).
+  Out-of-fold **AUC 0.806, Brier 0.154** against a 28% base rate — 24% Brier skill over
+  always guessing the base rate. radar-4's model scored AUC 0.786 / Brier 0.162 and
+  radar-3's AUC 0.678 / Brier 0.187 on the same folds; radar-5's gain held on every one of
+  20 paired fold seeds (mean AUC +0.018, Brier −0.008) and under nested cross-validation
+  of its one tuned prior. Name-derived features measured stronger still and were rejected:
+  the model reads TVL, growth, age and distribution, never a protocol's name. The ranked
+  board is byte-identical to radar-4 — only the odds layer and the dashboard changed.
   Every board row carries its odds and odds-weighted value.
 - **Bootstrap rank ranges**: 240 seeded resamples of the peer set re-price and re-rank the
   whole board; every row carries its 10–90% rank band and value band, so a rank is never
@@ -55,11 +60,11 @@ chain, up to 4).
 
 | Rank | Protocol | TVL | Implied | Launch odds | Odds-weighted | Rank band |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Steakhouse Financial | $2.75B | $71.3M | 12% | $8.7M | 1–1 |
-| 2 | Sentora Curator | $2.76B | $66.5M | 6% | $4.0M | 2–2 |
-| 3 | Gauntlet | $1.58B | $56.5M | 10% | $5.9M | 3–4 |
-| 4 | Veda | $1.56B | $43.9M | 21% | $9.4M | 4–7 |
-| 5 | USDD | $1.06B | $39.9M | 21% | $8.3M | 4–14 |
+| 1 | Steakhouse Financial | $2.75B | $71.3M | 15% | $10.5M | 1–1 |
+| 2 | Sentora Curator | $2.76B | $66.5M | 7% | $4.5M | 2–2 |
+| 3 | Gauntlet | $1.58B | $56.5M | 12% | $6.8M | 3–4 |
+| 4 | Veda | $1.56B | $43.9M | 25% | $11.0M | 4–7 |
+| 5 | USDD | $1.06B | $39.9M | 29% | $11.5M | 4–14 |
 
 The full board is 198 rows, $71.3M down to $2.1M. Say a protocol records no token, never
 that it has none; implied value is an estimate with measured error bars, not a price.
@@ -79,8 +84,11 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input token-radar-01-kit/i
 `main.ts` (Node 22, standard library only) writes `out/board.json`, `out/data.js` (board +
 evidence), copies `dashboard/` and `screenshots/` to `out/`, and writes `out/dossier.json`
 with the vendored `vendor/makefun-board.ts`. The dashboard is a static page with no
-network: evidence cover, search, category / chain / implied-value filters, sortable
-columns, a top-3 spotlight, a detail drawer per protocol, and a live-token view.
+network: evidence cover with a live integrity check (every row recomputes to its board
+value, watchlist 40/40, ranks in order, six farm steps per row), search, category / chain /
+implied-value filters, sortable columns, a top-3 spotlight with odds, and a two-column
+detail view per protocol showing the model and all six farm steps at once, plus a
+live-token view.
 
 ---
 

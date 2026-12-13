@@ -1,6 +1,7 @@
-// Token Radar, radar-4 dashboard. It reads window.RADAR (written beside dashboard/ by main.ts)
-// and renders the evidence cover, the ranked board, a filterable table, and a per-protocol
-// detail drawer with the model's own inputs and the protocol's farm plan. No network.
+// Token Radar, radar-5 dashboard. It reads window.RADAR (written beside dashboard/ by main.ts)
+// and renders the evidence cover, a live integrity check, the ranked board, a filterable
+// table, and a per-protocol detail view with the model's own inputs and the protocol's
+// six-step farm plan side by side. No network.
 (function () {
   'use strict';
 
@@ -223,10 +224,10 @@
       ),
       el('div', { class: 'facts' },
         el('div', { class: 'fact' }, el('span', { text: 'Watchlist covered' }), el('b', { text: DATA.watchlist_size + ' / ' + DATA.watchlist_size })),
-        el('div', { class: 'fact' }, el('span', { text: 'Pre-token rows scored' }), el('b', { text: String(DATA.board_size) })),
-        el('div', { class: 'fact' }, el('span', { text: 'Early rows below the floor' }), el('b', { text: String(DATA.early_size) })),
-        el('div', { class: 'fact' }, el('span', { text: 'Live-token protocols set aside' }), el('b', { text: String(DATA.live_size) })),
-        el('div', { class: 'fact' }, el('span', { text: 'Global comparable multiple' }), el('b', { text: String(DATA.comparables.global_median) + 'x' }))
+        el('div', { class: 'fact' }, el('span', { text: 'Pre-token ranked' }), el('b', { text: String(DATA.board_size) })),
+        el('div', { class: 'fact' }, el('span', { text: 'Early rows below floor' }), el('b', { text: String(DATA.early_size) })),
+        el('div', { class: 'fact' }, el('span', { text: 'Live-token set aside' }), el('b', { text: (DATA.evidence ? DATA.evidence.accounting.live_token : DATA.live_size) + ' (' + DATA.live_size + ' shown)' })),
+        el('div', { class: 'fact' }, el('span', { text: 'Global multiple' }), el('b', { text: String(DATA.comparables.global_median) + 'x' }))
       )
     );
   }
@@ -239,15 +240,34 @@
       return el('div', { class: 'fact' }, el('span', { text: label }), el('b', { text: value }), el('span', { class: 'sub', text: note }));
     }
     return el('section', { class: 'panel evidence' },
-      el('h2', { text: 'Evidence first: every number below is measured out-of-sample' }),
-      el('p', { class: 'sub', text: 'All ' + a.total + ' snapshot protocols accounted for exactly once: ' + a.live_token + ' live-token, ' + a.pre_token_ranked + ' pre-token ranked, ' + a.pre_token_excluded + ' pre-token excluded (wrapped/staked/bridged/versioned), ' + a.token_recorded_no_mcap + ' token-recorded without a market cap. Watchlist covered ' + a.watchlist_covered + '/40.' }),
+      el('div', { class: 'evidence-head' },
+        el('h2', { text: 'Evidence first: measured out-of-sample' }),
+        el('p', { class: 'sub', text: 'All ' + a.total + ' snapshot protocols accounted for exactly once: ' + a.live_token + ' live-token, ' + a.pre_token_ranked + ' pre-token ranked, ' + a.pre_token_excluded + ' pre-token excluded (wrapped/staked/bridged/versioned), ' + a.token_recorded_no_mcap + ' token-recorded without a market cap. Watchlist covered ' + a.watchlist_covered + '/40.' })
+      ),
       el('div', { class: 'facts' },
-        stat('Leave-one-out valuation', 'median ' + b.median_pred_over_actual.toFixed(2) + 'x actual', b.peers + ' live peers priced with themselves removed; ' + Math.round(b.within_2x_share * 100) + '% within 2x, ' + Math.round(b.within_3x_share * 100) + '% within 3x'),
-        stat('Launch-odds model', 'AUC ' + o.auc.toFixed(4) + ' · Brier ' + o.brier.toFixed(4), o.folds + '-fold cross-validation on ' + o.labelled + ' labelled protocols (' + o.live + ' live, ' + o.pre_token + ' pre-token); base rate ' + Math.round(o.base_rate * 100) + '%, Brier skill ' + Math.round((o.brier_skill || 0) * 100) + '% over always guessing it. Features: TVL, age, growth, chains, category base rate, missing-record flags'),
+        stat('Leave-one-out valuation', 'median ' + b.median_pred_over_actual.toFixed(2) + 'x actual', b.peers + ' live peers priced with themselves removed; ' + Math.round(b.within_2x_share * 100) + '% within 2x, ' + Math.round(b.within_3x_share * 100) + '% within 3x, median |log error| ' + b.median_abs_log_error.toFixed(2)),
+        stat('Launch-odds model', 'AUC ' + o.auc.toFixed(4) + ' · Brier ' + o.brier.toFixed(4), o.folds + '-fold CV, ' + o.labelled + ' labelled (' + o.live + ' live, ' + o.pre_token + ' pre-token); base rate ' + Math.round(o.base_rate * 100) + '%, skill ' + Math.round((o.brier_skill || 0) * 100) + '%. TVL+curvature, age flags, growth, chains, category+chain base rates, missing flags. No name'),
         stat('Rank uncertainty', ev.bootstrap_draws + ' bootstrap draws', 'peer resampling re-ranks the board; every row carries its 10-90% rank band'),
         stat('Size curve', 'slope ' + DATA.comparables.size_curve.slope.toFixed(2), 'log market cap on log TVL over ' + DATA.comparables.live_count + ' peers, blended 75/25 with the category multiple')
       )
     );
+  }
+
+  // Integrity, computed live on this page from the same data the board renders: every row
+  // recomputes to its board value, the watchlist is fully present, ranks run 1..N in
+  // descending implied order, and every row carries odds and a six-step farm plan.
+  function integrityLine() {
+    var recomputed = 0, watch = 0, ordered = true, withOdds = 0, withPlan = 0;
+    DATA.rows.forEach(function (r, i) {
+      if (Math.abs(impliedOf(r, DATA.model) - r.implied_value_usd) <= Math.max(2, r.implied_value_usd * 0.001)) recomputed += 1;
+      if (r.watchlist === true) watch += 1;
+      if (r.rank !== i + 1) ordered = false;
+      if (i > 0 && DATA.rows[i - 1].implied_value_usd < r.implied_value_usd) ordered = false;
+      if (r.launch_odds !== undefined && r.expected_value_usd !== undefined) withOdds += 1;
+      if (farmSteps(r).length === 6) withPlan += 1;
+    });
+    var n = DATA.rows.length;
+    return el('p', { class: 'integrity', text: 'Integrity check, computed on this page: ' + recomputed + '/' + n + ' recompute to board value · watchlist ' + watch + '/' + DATA.watchlist_size + ' · ranks 1-' + n + (ordered ? ' descending' : ' NOT in order') + ' · odds ' + withOdds + '/' + n + ' · 6 farm steps ' + withPlan + '/' + n });
   }
 
   function spotlight() {
@@ -257,7 +277,8 @@
         el('span', { class: 'rank', text: 'RANK ' + r.rank }),
         el('b', { text: r.name }),
         el('span', { class: 'num', text: fmtUsd(r.implied_value_usd) + ' implied' }),
-        el('span', { class: 'sub', text: 'TVL ' + fmtUsd(r.tvl_usd) + ' · ' + (r.category || 'Other') + ' · ' + fmtAge(r.age_days) + ' with no token' })
+        el('span', { class: 'sub', text: 'TVL ' + fmtUsd(r.tvl_usd) + ' · ' + (r.category || 'Other') + ' · ' + fmtAge(r.age_days) + ' with no token' }),
+        el('span', { class: 'sub spot-odds', text: 'launch odds ' + Math.round(r.launch_odds * 100) + '% · odds-weighted ' + fmtUsd(r.expected_value_usd) + ' · rank band ' + r.rank_lo + '-' + r.rank_hi })
       );
     }));
   }
@@ -277,7 +298,7 @@
       chains.map(function (c) { return el('option', { value: c, text: c, selected: c === state.chain ? 'selected' : null }); })
     );
     ch.addEventListener('change', function () { state.chain = ch.value; writeHash(); render(); });
-    var minOpts = [[0, 'Any implied value'], [1e7, 'Implied $10M+'], [5e7, 'Implied $50M+'], [1e8, 'Implied $100M+'], [25e7, 'Implied $250M+']];
+    var minOpts = [[0, 'Any implied value'], [5e6, 'Implied $5M+'], [1e7, 'Implied $10M+'], [25e6, 'Implied $25M+'], [5e7, 'Implied $50M+']];
     var mn = el('select', { id: 'minval', 'aria-label': 'Filter by implied value' },
       minOpts.map(function (o) { return el('option', { value: String(o[0]), text: o[1], selected: state.minVal === o[0] ? 'selected' : null }); })
     );
@@ -334,7 +355,7 @@
         el('td', { class: 'num', text: fmtAge(r.age_days) }),
         el('td', null, el('div', { class: 'name' },
           el('b', { class: 'num', text: r.launch_odds === undefined ? 'n/a' : Math.round(r.launch_odds * 100) + '%' }),
-          el('span', { class: 'sub', text: r.expected_value_usd === undefined ? '' : fmtUsd(r.expected_value_usd) + ' odds-weighted' })
+          el('span', { class: 'sub', text: r.expected_value_usd === undefined ? '' : fmtUsd(r.expected_value_usd) + ' weighted' })
         )),
         el('td', null, el('div', { class: 'implied' },
           el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.max(3, Math.round((r.implied_value_usd / max) * 100)) + '%' })),
@@ -355,7 +376,12 @@
             sortHeader('tvl', 'TVL'),
             sortHeader('growth', '7d'),
             sortHeader('age', 'Age'),
-            sortHeader('expected', 'Launch odds (odds-weighted)'),
+            el('th', { scope: 'col' },
+              el('button', { type: 'button', onclick: function () { if (state.sort === 'odds') state.dir = -state.dir; else { state.sort = 'odds'; state.dir = -1; } render(); } },
+                'Launch odds', state.sort === 'odds' ? el('span', { 'aria-hidden': 'true', text: state.dir < 0 ? ' v' : ' ^' }) : null),
+              el('button', { type: 'button', class: 'sort-sub', onclick: function () { if (state.sort === 'expected') state.dir = -state.dir; else { state.sort = 'expected'; state.dir = -1; } render(); } },
+                'odds-weighted value', state.sort === 'expected' ? el('span', { 'aria-hidden': 'true', text: state.dir < 0 ? ' v' : ' ^' }) : null)
+            ),
             sortHeader('implied', 'Implied value (rank band)'),
             el('th', { scope: 'col', text: 'Token' })
           )),
@@ -419,7 +445,9 @@
       ),
       el('button', { class: 'close', type: 'button', 'aria-label': 'Close details', text: 'Close', onclick: function () { dialog.close(); } })
     ));
-    dialog.appendChild(el('section', { class: 'detail-section' },
+    var leftCol = el('div', { class: 'detail-col' });
+    var rightCol = el('div', { class: 'detail-col' });
+    leftCol.appendChild(el('section', { class: 'detail-section' },
       el('h3', { text: 'Implied value' }),
       el('div', { class: 'equation' },
         el('div', null, el('span', { text: 'TVL' }), el('b', { class: 'num', text: fmtUsd(row.tvl_usd) })),
@@ -434,7 +462,7 @@
       el('p', { class: 'why', text: 'Why this rank: ' + fmtUsd(row.tvl_usd) + ' of TVL at a ' + row.category_multiple.toFixed(3) + 'x effective ' + (row.category || 'Other') + ' comparable, ' + fmtPct(row.change_7d) + ' over 7 days, ' + fmtAge(row.age_days) + ' listed with no token on record. Model ' + DATA.model_version + ': the same function scores every protocol. The page recomputes this row as ' + fmtUsd(recomputed) + (Math.abs(recomputed - row.implied_value_usd) <= Math.max(2, row.implied_value_usd * 0.001) ? ', the same number board.json carries.' : ', which differs from the board: the data would be stale.') + ' This is an estimate, not a price, and no token is promised.' })
     ));
     if (row.launch_odds !== undefined) {
-      dialog.appendChild(el('section', { class: 'detail-section' },
+      leftCol.appendChild(el('section', { class: 'detail-section' },
         el('h3', { text: 'Odds, uncertainty and farm economics' }),
         el('div', { class: 'equation' },
           el('div', null, el('span', { text: 'Launch odds (CV AUC ' + DATA.evidence.odds.auc.toFixed(4) + ')' }), el('b', { class: 'num', text: Math.round(row.launch_odds * 100) + '%' })),
@@ -448,9 +476,9 @@
         el('p', { class: 'why', text: 'Scenario arithmetic, not a promise: no token, pool or farmer count is guaranteed. Odds come from a cross-validated logistic model; bands from resampling the comparable peers.' })
       ));
     }
-    dialog.appendChild(el('section', { class: 'detail-section' },
+    rightCol.appendChild(el('section', { class: 'detail-section farm' },
       el('h3', { text: 'Farm plan: $' + capitalFor(row) + ' capital + $25 second position, ' + holdDaysFor(row.age_days) + '-day hold, ' + gasFor(chainOf(row)) + ' per transaction' }),
-      el('p', { class: 'why', text: 'Total at work: $' + (capitalFor(row) + 25) + ' plus weekly gas. Scenario reward above is odds-weighted; the plan costs the same whether or not a token ever comes, so size it as money you can leave parked.' }),
+      el('p', { class: 'why', text: 'Total at work: $' + (capitalFor(row) + 25) + ' plus weekly gas. Scenario reward at left is odds-weighted; the plan costs the same whether or not a token ever comes, so size it as money you can leave parked.' }),
       el('ol', { class: 'steps' }, steps.map(function (s) {
         var at = s.indexOf(' Cost: ');
         var action = at >= 0 ? s.slice(0, at) : s;
@@ -458,6 +486,7 @@
         return el('li', null, el('b', { text: action }), el('span', { class: 'cost', text: tail }));
       }))
     ));
+    dialog.appendChild(el('div', { class: 'detail-grid' }, leftCol, rightCol));
     if (typeof dialog.showModal === 'function') {
       if (!dialog.open) dialog.showModal();
     } else {
@@ -472,6 +501,7 @@
     shell.appendChild(lede());
     var evidence = evidencePanel();
     if (evidence) shell.appendChild(evidence);
+    shell.appendChild(integrityLine());
     shell.appendChild(spotlight());
     shell.appendChild(controls());
     shell.appendChild(state.tab === 'pre-token' ? boardTable() : liveTable());

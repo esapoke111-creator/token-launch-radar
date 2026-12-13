@@ -1,4 +1,4 @@
-// Token Radar, radar-2 (Node 22, standard library only).
+// Token Radar, radar-5 (Node 22, standard library only).
 //
 // The program reads the sealed snapshot from /input/snapshot.json (or --input <file|dir>), scores
 // every rankable pre-token protocol with the comparables model in lib/model.ts, writes the ranked
@@ -53,7 +53,7 @@ if (issue !== null) {
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'board.json'), `${JSON.stringify({ rows: board })}\n`);
 
-// radar-3 evidence layer: out-of-sample checks computed from the snapshot itself, attached to
+// Evidence layer: out-of-sample checks computed from the snapshot itself, attached to
 // the dashboard data. board.json keeps the gate's exact row shape; the evidence rides in data.js.
 const evidence = evidenceOf(snapshot, board);
 const odds = oddsModel(snapshot);

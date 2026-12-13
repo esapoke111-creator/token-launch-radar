@@ -85,9 +85,11 @@ export const MODEL: ModelConstants = {
 
 /** The model's version label: the dashboard names it. radar-3 added the evidence layer in
  * lib/evidence.ts; radar-4 strengthens its launch-odds model (category base rate + missing-
- * record indicators, out-of-fold AUC 0.678 -> 0.786) and leaves the valuation model as
- * radar-3 measured it, because no variant beat it on every leave-one-out metric. */
-export const MODEL_VERSION = 'radar-4';
+ * record indicators, out-of-fold AUC 0.678 -> 0.786); radar-5 strengthens it again (chain
+ * base rate, young/old age flags, TVL curvature, AUC 0.786 -> 0.806) and leaves the
+ * valuation model as radar-3 measured it, because no variant beat it on every
+ * leave-one-out metric. The ranked board itself is unchanged from radar-4. */
+export const MODEL_VERSION = 'radar-5';
 
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;

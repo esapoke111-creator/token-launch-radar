@@ -1,4 +1,4 @@
-// Evidence layer, radar-3: every number here is computed from the sealed snapshot at run time.
+// Evidence layer, radar-5: every number here is computed from the sealed snapshot at run time.
 //
 // Three out-of-sample checks, none of them fitted to the answer they report:
 //   1. Leave-one-out valuation backtest. Each live-token comparable peer is priced by the same
@@ -11,9 +11,15 @@
 //      and scored on the held-out fifth (deterministic folds by slug hash), rotating through
 //      all five; the category rate is fitted on the training folds only, never the held-out
 //      rows. radar-4 added the category rate and the indicators: out-of-fold AUC rose
-//      0.678 -> 0.786 and Brier fell 0.187 -> 0.162 on the same folds, and the gain held
-//      under three other fold seeds and 10-fold splits. The full-data fit then prices each
-//      board row's odds that a protocol with its profile records a token at all.
+//      0.678 -> 0.786 and Brier fell 0.187 -> 0.162 on the same folds. radar-5 adds the
+//      chains' shrunk live-token base rate (also training folds only), young (<180d) and
+//      old (>1095d) age flags, TVL curvature (log10 TVL - 8)^2, and strengthens the
+//      category-rate prior from 10 to 40 rows: out-of-fold AUC 0.786 -> 0.806 and Brier
+//      0.162 -> 0.154 on the same folds, and the gain held on every one of 20 paired fold
+//      seeds and under nested cross-validation of the prior. Name-derived features were
+//      measured, found stronger still, and rejected: the model reads TVL, growth, age and
+//      distribution, never a protocol's name. The full-data fit then prices each board
+//      row's odds that a protocol with its profile records a token at all.
 //   3. Bootstrap rank ranges. The comparable peers are resampled with replacement (seeded,
 //      240 draws), category multiples recomputed, and the board re-ranked each draw, so every
 //      row carries the 10th-90th percentile band of ranks the peer sample supports.
@@ -211,23 +217,32 @@ export function looBacktest(snapshot: Snapshot, model: ModelConstants = MODEL): 
  * Features for the launch-odds model: size, age, momentum, distribution, the category's
  * live-token base rate, and whether the record is missing its listed date or 7-day change.
  * A missing listed date is itself evidence (27% of live-token protocols lack one, 6% of
- * records-no-token ones), so the indicator carries what the default age cannot. No name.
+ * records-no-token ones), so the indicator carries what the default age cannot. radar-5
+ * adds young/old age flags (a protocol listed under 180 days ago, or still tokenless
+ * after 1095 days, launches at a different rate than the linear age term allows), the
+ * chains' live-token base rate, and TVL curvature around $100M. No name, ever.
  */
-function oddsFeatures(p: SnapshotProtocol, asOf: string, categoryRate: number): number[] {
-  const age = ageDays(asOf, p.listed_at) ?? MODEL.unknown_age_days;
+function oddsFeatures(p: SnapshotProtocol, asOf: string, categoryRate: number, chainRate: number): number[] {
+  const rawAge = ageDays(asOf, p.listed_at);
+  const age = rawAge ?? MODEL.unknown_age_days;
   const growth = Math.min(MODEL.growth_cap, Math.max(MODEL.growth_floor, p.change_7d ?? 0)) / 100;
+  const logTvl = Math.log10(Math.max(p.tvl_usd, 1));
   return [
-    Math.log10(Math.max(p.tvl_usd, 1)),
+    logTvl,
     Math.min(age, 2190) / 365,
     growth,
     Math.min(p.chains.length, 8),
     categoryRate,
     p.change_7d === null ? 1 : 0,
     p.listed_at === null ? 1 : 0,
+    rawAge !== null && rawAge < 180 ? 1 : 0,
+    rawAge !== null && rawAge > 1095 ? 1 : 0,
+    chainRate,
+    (logTvl - 8) ** 2,
   ];
 }
 
-/** Per-category live-token base rate, shrunk toward the global rate with 10 rows of prior. */
+/** Per-category live-token base rate, shrunk toward the global rate with 40 rows of prior. */
 function categoryRates(rows: { p: SnapshotProtocol; y: number }[]): (p: SnapshotProtocol) => number {
   const global = rows.length > 0 ? rows.reduce((s, r) => s + r.y, 0) / rows.length : 0;
   const agg = new Map<string, { live: number; n: number }>();
@@ -239,8 +254,30 @@ function categoryRates(rows: { p: SnapshotProtocol; y: number }[]): (p: Snapshot
     agg.set(key, entry);
   }
   const rates = new Map<string, number>();
-  for (const [key, entry] of agg) rates.set(key, (entry.live + 10 * global) / (entry.n + 10));
+  for (const [key, entry] of agg) rates.set(key, (entry.live + 40 * global) / (entry.n + 40));
   return (p: SnapshotProtocol): number => rates.get(p.category ?? 'Other') ?? global;
+}
+
+/**
+ * Per-chain live-token base rate, shrunk toward the global rate with 20 rows of prior,
+ * averaged over the protocol's chains. Fitted on training folds only, like the category
+ * rate: a held-out row's own label never prices its chains.
+ */
+function chainRates(rows: { p: SnapshotProtocol; y: number }[]): (p: SnapshotProtocol) => number {
+  const global = rows.length > 0 ? rows.reduce((s, r) => s + r.y, 0) / rows.length : 0;
+  const agg = new Map<string, { live: number; n: number }>();
+  for (const r of rows) {
+    for (const chain of r.p.chains) {
+      const entry = agg.get(chain) ?? { live: 0, n: 0 };
+      entry.live += r.y;
+      entry.n += 1;
+      agg.set(chain, entry);
+    }
+  }
+  const rates = new Map<string, number>();
+  for (const [key, entry] of agg) rates.set(key, (entry.live + 20 * global) / (entry.n + 20));
+  return (p: SnapshotProtocol): number =>
+    p.chains.length > 0 ? p.chains.reduce((s, chain) => s + (rates.get(chain) ?? global), 0) / p.chains.length : global;
 }
 
 /** Deterministic fold for a slug: FNV-1a hash mod folds, so every run splits identically. */
@@ -314,11 +351,15 @@ export function oddsModel(snapshot: Snapshot): { check: OddsCheck; oddsFor: (p: 
   for (let fold = 0; fold < folds; fold++) {
     const train = rows.filter((r) => foldOf(r.p.slug, folds) !== fold);
     const test = rows.filter((r) => foldOf(r.p.slug, folds) === fold);
-    // The category base rate is fitted on the training folds only: a held-out row's own
-    // label never prices its category.
+    // The category and chain base rates are fitted on the training folds only: a held-out
+    // row's own label never prices its category or its chains.
     const rateFor = categoryRates(train);
-    const fit = fitLogistic(train.map((r) => ({ x: oddsFeatures(r.p, snapshot.as_of, rateFor(r.p)), y: r.y })));
-    for (const r of test) scored.push({ prob: predictOdds(fit, oddsFeatures(r.p, snapshot.as_of, rateFor(r.p))), y: r.y });
+    const chainRateFor = chainRates(train);
+    const fit = fitLogistic(
+      train.map((r) => ({ x: oddsFeatures(r.p, snapshot.as_of, rateFor(r.p), chainRateFor(r.p)), y: r.y })),
+    );
+    for (const r of test)
+      scored.push({ prob: predictOdds(fit, oddsFeatures(r.p, snapshot.as_of, rateFor(r.p), chainRateFor(r.p))), y: r.y });
   }
   const positives = scored.filter((s) => s.y === 1);
   const negatives = scored.filter((s) => s.y === 0);
@@ -332,7 +373,10 @@ export function oddsModel(snapshot: Snapshot): { check: OddsCheck; oddsFor: (p: 
   const brier = scored.reduce((s, r) => s + (r.prob - r.y) ** 2, 0) / Math.max(scored.length, 1);
   const baseRate = positives.length / Math.max(scored.length, 1);
   const fullRateFor = categoryRates(rows);
-  const fullFit = fitLogistic(rows.map((r) => ({ x: oddsFeatures(r.p, snapshot.as_of, fullRateFor(r.p)), y: r.y })));
+  const fullChainRateFor = chainRates(rows);
+  const fullFit = fitLogistic(
+    rows.map((r) => ({ x: oddsFeatures(r.p, snapshot.as_of, fullRateFor(r.p), fullChainRateFor(r.p)), y: r.y })),
+  );
   return {
     check: {
       labelled: rows.length,
@@ -345,7 +389,7 @@ export function oddsModel(snapshot: Snapshot): { check: OddsCheck; oddsFor: (p: 
       base_rate: round4(baseRate),
     },
     oddsFor: (p: SnapshotProtocol): number =>
-      round4(predictOdds(fullFit, oddsFeatures(p, snapshot.as_of, fullRateFor(p)))),
+      round4(predictOdds(fullFit, oddsFeatures(p, snapshot.as_of, fullRateFor(p), fullChainRateFor(p)))),
   };
 }
 
