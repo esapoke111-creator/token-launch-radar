@@ -1,4 +1,4 @@
-// Token Radar, radar-3 dashboard. It reads window.RADAR (written beside dashboard/ by main.ts)
+// Token Radar, radar-4 dashboard. It reads window.RADAR (written beside dashboard/ by main.ts)
 // and renders the evidence cover, the ranked board, a filterable table, and a per-protocol
 // detail drawer with the model's own inputs and the protocol's farm plan. No network.
 (function () {
@@ -196,6 +196,7 @@
       else if (key === 'age') { av = a.age_days === null ? Infinity : a.age_days; bv = b.age_days === null ? Infinity : b.age_days; }
       else if (key === 'multiple') { av = a.category_multiple; bv = b.category_multiple; }
       else if (key === 'odds') { av = a.launch_odds || 0; bv = b.launch_odds || 0; }
+      else if (key === 'expected') { av = a.expected_value_usd || 0; bv = b.expected_value_usd || 0; }
       else { av = a.implied_value_usd; bv = b.implied_value_usd; }
       if (av < bv) return -state.dir;
       if (av > bv) return state.dir;
@@ -242,7 +243,7 @@
       el('p', { class: 'sub', text: 'All ' + a.total + ' snapshot protocols accounted for exactly once: ' + a.live_token + ' live-token, ' + a.pre_token_ranked + ' pre-token ranked, ' + a.pre_token_excluded + ' pre-token excluded (wrapped/staked/bridged/versioned), ' + a.token_recorded_no_mcap + ' token-recorded without a market cap. Watchlist covered ' + a.watchlist_covered + '/40.' }),
       el('div', { class: 'facts' },
         stat('Leave-one-out valuation', 'median ' + b.median_pred_over_actual.toFixed(2) + 'x actual', b.peers + ' live peers priced with themselves removed; ' + Math.round(b.within_2x_share * 100) + '% within 2x, ' + Math.round(b.within_3x_share * 100) + '% within 3x'),
-        stat('Launch-odds model', 'AUC ' + o.auc.toFixed(3) + ' · Brier ' + o.brier.toFixed(3), o.folds + '-fold cross-validation on ' + o.labelled + ' labelled protocols (' + o.live + ' live, ' + o.pre_token + ' pre-token); base rate ' + Math.round(o.base_rate * 100) + '%'),
+        stat('Launch-odds model', 'AUC ' + o.auc.toFixed(4) + ' · Brier ' + o.brier.toFixed(4), o.folds + '-fold cross-validation on ' + o.labelled + ' labelled protocols (' + o.live + ' live, ' + o.pre_token + ' pre-token); base rate ' + Math.round(o.base_rate * 100) + '%, Brier skill ' + Math.round((o.brier_skill || 0) * 100) + '% over always guessing it. Features: TVL, age, growth, chains, category base rate, missing-record flags'),
         stat('Rank uncertainty', ev.bootstrap_draws + ' bootstrap draws', 'peer resampling re-ranks the board; every row carries its 10-90% rank band'),
         stat('Size curve', 'slope ' + DATA.comparables.size_curve.slope.toFixed(2), 'log market cap on log TVL over ' + DATA.comparables.live_count + ' peers, blended 75/25 with the category multiple')
       )
@@ -331,7 +332,10 @@
         el('td', { class: 'num', text: fmtUsd(r.tvl_usd) }),
         el('td', { class: 'num ' + growthClass, text: growth }),
         el('td', { class: 'num', text: fmtAge(r.age_days) }),
-        el('td', { class: 'num', text: r.launch_odds === undefined ? 'n/a' : Math.round(r.launch_odds * 100) + '%' }),
+        el('td', null, el('div', { class: 'name' },
+          el('b', { class: 'num', text: r.launch_odds === undefined ? 'n/a' : Math.round(r.launch_odds * 100) + '%' }),
+          el('span', { class: 'sub', text: r.expected_value_usd === undefined ? '' : fmtUsd(r.expected_value_usd) + ' odds-weighted' })
+        )),
         el('td', null, el('div', { class: 'implied' },
           el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.max(3, Math.round((r.implied_value_usd / max) * 100)) + '%' })),
           el('span', { class: 'num', text: fmtUsd(r.implied_value_usd) }),
@@ -351,7 +355,7 @@
             sortHeader('tvl', 'TVL'),
             sortHeader('growth', '7d'),
             sortHeader('age', 'Age'),
-            sortHeader('odds', 'Launch odds'),
+            sortHeader('expected', 'Launch odds (odds-weighted)'),
             sortHeader('implied', 'Implied value (rank band)'),
             el('th', { scope: 'col', text: 'Token' })
           )),
@@ -421,19 +425,19 @@
         el('div', null, el('span', { text: 'TVL' }), el('b', { class: 'num', text: fmtUsd(row.tvl_usd) })),
         el('div', null, el('span', { text: 'Seven-day growth' }), el('b', { class: 'num', text: fmtPct(row.change_7d) })),
         el('div', null, el('span', { text: 'Age with no token' }), el('b', { class: 'num', text: fmtAge(row.age_days) })),
-        el('div', null, el('span', { text: 'Category multiple' }), el('b', { class: 'num', text: row.category_multiple.toFixed(2) + 'x (global ' + DATA.comparables.global_median + 'x)' })),
+        el('div', null, el('span', { text: 'Effective multiple (blended base / TVL)' }), el('b', { class: 'num', text: row.category_multiple.toFixed(3) + 'x (global category median ' + DATA.comparables.global_median + 'x)' })),
         el('div', null, el('span', { text: 'Growth multiplier' }), el('b', { class: 'num', text: String(row.growth_multiplier) })),
         el('div', null, el('span', { text: 'Maturity multiplier' }), el('b', { class: 'num', text: String(row.maturity_multiplier) })),
         el('div', null, el('span', { text: 'Chain breadth' }), el('b', { class: 'num', text: String(row.breadth_multiplier) })),
         el('div', null, el('span', { text: 'Implied value' }), el('b', { class: 'num', text: fmtUsd(row.implied_value_usd) }))
       ),
-      el('p', { class: 'why', text: 'Why this rank: ' + fmtUsd(row.tvl_usd) + ' of TVL at a ' + row.category_multiple.toFixed(2) + 'x ' + (row.category || 'Other') + ' comparable, ' + fmtPct(row.change_7d) + ' over 7 days, ' + fmtAge(row.age_days) + ' listed with no token on record. Model ' + DATA.model_version + ': the same function scores every protocol. The page recomputes this row as ' + fmtUsd(recomputed) + (recomputed === row.implied_value_usd ? ', the same number board.json carries.' : ', which differs from the board: the data would be stale.') + ' This is an estimate, not a price, and no token is promised.' })
+      el('p', { class: 'why', text: 'Why this rank: ' + fmtUsd(row.tvl_usd) + ' of TVL at a ' + row.category_multiple.toFixed(3) + 'x effective ' + (row.category || 'Other') + ' comparable, ' + fmtPct(row.change_7d) + ' over 7 days, ' + fmtAge(row.age_days) + ' listed with no token on record. Model ' + DATA.model_version + ': the same function scores every protocol. The page recomputes this row as ' + fmtUsd(recomputed) + (Math.abs(recomputed - row.implied_value_usd) <= Math.max(2, row.implied_value_usd * 0.001) ? ', the same number board.json carries.' : ', which differs from the board: the data would be stale.') + ' This is an estimate, not a price, and no token is promised.' })
     ));
     if (row.launch_odds !== undefined) {
       dialog.appendChild(el('section', { class: 'detail-section' },
         el('h3', { text: 'Odds, uncertainty and farm economics' }),
         el('div', { class: 'equation' },
-          el('div', null, el('span', { text: 'Launch odds (CV AUC ' + DATA.evidence.odds.auc.toFixed(3) + ')' }), el('b', { class: 'num', text: Math.round(row.launch_odds * 100) + '%' })),
+          el('div', null, el('span', { text: 'Launch odds (CV AUC ' + DATA.evidence.odds.auc.toFixed(4) + ')' }), el('b', { class: 'num', text: Math.round(row.launch_odds * 100) + '%' })),
           el('div', null, el('span', { text: 'Odds-weighted value' }), el('b', { class: 'num', text: fmtUsd(row.expected_value_usd) })),
           el('div', null, el('span', { text: 'Bootstrap rank band (10-90%)' }), el('b', { class: 'num', text: row.rank_lo + ' - ' + row.rank_hi })),
           el('div', null, el('span', { text: 'Bootstrap value band' }), el('b', { class: 'num', text: fmtUsd(row.value_lo_usd) + ' - ' + fmtUsd(row.value_hi_usd) })),
@@ -445,7 +449,8 @@
       ));
     }
     dialog.appendChild(el('section', { class: 'detail-section' },
-      el('h3', { text: 'Farm plan' }),
+      el('h3', { text: 'Farm plan: $' + capitalFor(row) + ' capital + $25 second position, ' + holdDaysFor(row.age_days) + '-day hold, ' + gasFor(chainOf(row)) + ' per transaction' }),
+      el('p', { class: 'why', text: 'Total at work: $' + (capitalFor(row) + 25) + ' plus weekly gas. Scenario reward above is odds-weighted; the plan costs the same whether or not a token ever comes, so size it as money you can leave parked.' }),
       el('ol', { class: 'steps' }, steps.map(function (s) {
         var at = s.indexOf(' Cost: ');
         var action = at >= 0 ? s.slice(0, at) : s;

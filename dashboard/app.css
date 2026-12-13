@@ -1,4 +1,5 @@
-/* Token Radar, radar-2 theme: a dark desk board. One palette, two radii, two families. */
+/* Token Radar, radar-4 theme: a dark desk board. One palette, two radii, two families.
+   Spacing is compact enough that the evidence cover and the top board rows share one screen. */
 :root {
   --canvas: #0a100d;
   --surface: #101a15;
@@ -29,27 +30,27 @@ a { color: var(--accent); }
 .skip { position: absolute; left: -9999px; top: 0; padding: 8px 16px; background: var(--surface); border: 1px solid var(--border); z-index: 20; }
 .skip:focus { left: 16px; top: 16px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.shell { max-width: 1320px; margin: 0 auto; padding: 24px 32px 48px; }
-.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+.shell { max-width: 1320px; margin: 0 auto; padding: 16px 32px 48px; }
+.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
 .brand { display: flex; align-items: center; gap: 12px; }
 .mark { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); flex: none; box-shadow: 0 0 12px var(--accent); }
 .brand-name { font-family: var(--font-num); font-size: 13px; letter-spacing: 0.04em; color: var(--muted); text-transform: uppercase; }
 .top-meta { display: flex; flex-wrap: wrap; gap: 12px; justify-content: flex-end; color: var(--muted); font-size: 13px; }
 .top-meta span { white-space: nowrap; }
-.lede { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(280px, 0.7fr); gap: 32px; padding: 32px 0 24px; }
+.lede { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(280px, 0.7fr); gap: 32px; padding: 18px 0 14px; }
 .lede p { color: var(--muted); max-width: 62ch; margin-top: 8px; }
 .facts { display: grid; gap: 8px; align-content: start; border-left: 1px solid var(--border); padding-left: 24px; }
 .fact { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .fact b { font-family: var(--font-num); font-size: 15px; font-weight: 500; }
 .fact span { color: var(--muted); font-size: 13px; }
-.spot { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 4px 0 24px; }
+.spot { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 4px 0 14px; }
 .spot-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-panel); padding: 14px 16px; cursor: pointer; text-align: left; }
 .spot-card:hover { border-color: var(--accent-dim); }
 .spot-card .rank { font-family: var(--font-num); font-size: 12px; color: var(--gold); }
 .spot-card b { display: block; font-size: 16px; margin: 4px 0 2px; }
 .spot-card .num { display: block; font-family: var(--font-num); font-size: 15px; color: var(--accent); }
 .spot-card .sub { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
-.controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 16px 0; border-top: 1px solid var(--border); }
+.controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
 .field { display: grid; gap: 4px; }
 .field label { color: var(--muted); font-size: 12px; }
 .field input, .field select { min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); min-width: 160px; }
@@ -106,9 +107,9 @@ tbody tr[data-selected="true"] { background: var(--surface2); }
 .steps b { display: block; font-weight: 500; }
 .cost { color: var(--muted); font-size: 12px; font-family: var(--font-num); }
 .why { color: var(--muted); font-size: 13px; margin-top: 8px; }
-.evidence { padding: 20px; margin: 0 0 24px; }
+.evidence { padding: 16px 20px; margin: 0 0 14px; }
 .evidence h2 { font-size: 20px; margin-bottom: 6px; }
-.evidence .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 32px; border-left: 0; padding-left: 0; margin-top: 14px; }
+.evidence .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 32px; border-left: 0; padding-left: 0; margin-top: 10px; }
 .evidence .fact { display: grid; gap: 2px; }
 .evidence .fact b { font-size: 18px; color: var(--accent); }
 @media (max-width: 900px) {

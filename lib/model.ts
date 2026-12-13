@@ -83,8 +83,11 @@ export const MODEL: ModelConstants = {
   comparable_min_tvl_usd: 20_000_000,
 };
 
-/** The model's version label: the dashboard names it. radar-3 adds the evidence layer in lib/evidence.ts. */
-export const MODEL_VERSION = 'radar-3';
+/** The model's version label: the dashboard names it. radar-3 added the evidence layer in
+ * lib/evidence.ts; radar-4 strengthens its launch-odds model (category base rate + missing-
+ * record indicators, out-of-fold AUC 0.678 -> 0.786) and leaves the valuation model as
+ * radar-3 measured it, because no variant beat it on every leave-one-out metric. */
+export const MODEL_VERSION = 'radar-4';
 
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;
@@ -292,7 +295,7 @@ export function impliedValue(
   const curveBase = Math.exp(curve.intercept + curve.slope * Math.log(Math.max(protocol.tvl_usd, 1)) + adj);
   const multipleBase = protocol.tvl_usd * multipleFor(protocol, comparables, model);
   const base = Math.exp(0.75 * Math.log(curveBase) + 0.25 * Math.log(Math.max(multipleBase, 1)));
-  const multiple = Math.round((base / Math.max(protocol.tvl_usd, 1)) * 1e6) / 1e6;
+  const multiple = Math.round((base / Math.max(protocol.tvl_usd, 1)) * 1e9) / 1e9;
   const rawGrowth = finite(protocol.change_7d, 0);
   const growthPct = Math.min(model.growth_cap, Math.max(model.growth_floor, rawGrowth));
   const growthMult = 1 + (growthPct / 100) * model.growth_weight;

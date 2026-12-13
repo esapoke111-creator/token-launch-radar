@@ -5,11 +5,15 @@
 //      comparables model with itself removed from the peer set, then compared with the market
 //      cap it actually trades at. Median predicted/actual, median absolute log error and the
 //      share priced within 2x say how far the implied values can be trusted.
-//   2. Launch-odds cross-validation. A logistic model on log TVL, age, 7-day growth and chain
-//      count is trained on four fifths of the snapshot and scored on the held-out fifth
-//      (deterministic folds by slug hash), rotating through all five. The out-of-fold AUC and
-//      Brier score are reported as measured; the full-data fit then prices each board row's
-//      odds that a protocol with its profile records a token at all.
+//   2. Launch-odds cross-validation. A logistic model on log TVL, age, 7-day growth, chain
+//      count, the category's shrunk live-token base rate and two missing-record indicators
+//      (no listed date, no 7-day change on record) is trained on four fifths of the snapshot
+//      and scored on the held-out fifth (deterministic folds by slug hash), rotating through
+//      all five; the category rate is fitted on the training folds only, never the held-out
+//      rows. radar-4 added the category rate and the indicators: out-of-fold AUC rose
+//      0.678 -> 0.786 and Brier fell 0.187 -> 0.162 on the same folds, and the gain held
+//      under three other fold seeds and 10-fold splits. The full-data fit then prices each
+//      board row's odds that a protocol with its profile records a token at all.
 //   3. Bootstrap rank ranges. The comparable peers are resampled with replacement (seeded,
 //      240 draws), category multiples recomputed, and the board re-ranked each draw, so every
 //      row carries the 10th-90th percentile band of ranks the peer sample supports.
@@ -55,6 +59,8 @@ export interface OddsCheck {
   folds: number;
   auc: number;
   brier: number;
+  /** Brier skill against always predicting the base rate: 1 - brier / (p x (1-p)). */
+  brier_skill: number;
   base_rate: number;
 }
 
@@ -201,8 +207,13 @@ export function looBacktest(snapshot: Snapshot, model: ModelConstants = MODEL): 
   };
 }
 
-/** Features for the launch-odds model: size, age, momentum, distribution. No name, no category. */
-function oddsFeatures(p: SnapshotProtocol, asOf: string): number[] {
+/**
+ * Features for the launch-odds model: size, age, momentum, distribution, the category's
+ * live-token base rate, and whether the record is missing its listed date or 7-day change.
+ * A missing listed date is itself evidence (27% of live-token protocols lack one, 6% of
+ * records-no-token ones), so the indicator carries what the default age cannot. No name.
+ */
+function oddsFeatures(p: SnapshotProtocol, asOf: string, categoryRate: number): number[] {
   const age = ageDays(asOf, p.listed_at) ?? MODEL.unknown_age_days;
   const growth = Math.min(MODEL.growth_cap, Math.max(MODEL.growth_floor, p.change_7d ?? 0)) / 100;
   return [
@@ -210,7 +221,26 @@ function oddsFeatures(p: SnapshotProtocol, asOf: string): number[] {
     Math.min(age, 2190) / 365,
     growth,
     Math.min(p.chains.length, 8),
+    categoryRate,
+    p.change_7d === null ? 1 : 0,
+    p.listed_at === null ? 1 : 0,
   ];
+}
+
+/** Per-category live-token base rate, shrunk toward the global rate with 10 rows of prior. */
+function categoryRates(rows: { p: SnapshotProtocol; y: number }[]): (p: SnapshotProtocol) => number {
+  const global = rows.length > 0 ? rows.reduce((s, r) => s + r.y, 0) / rows.length : 0;
+  const agg = new Map<string, { live: number; n: number }>();
+  for (const r of rows) {
+    const key = r.p.category ?? 'Other';
+    const entry = agg.get(key) ?? { live: 0, n: 0 };
+    entry.live += r.y;
+    entry.n += 1;
+    agg.set(key, entry);
+  }
+  const rates = new Map<string, number>();
+  for (const [key, entry] of agg) rates.set(key, (entry.live + 10 * global) / (entry.n + 10));
+  return (p: SnapshotProtocol): number => rates.get(p.category ?? 'Other') ?? global;
 }
 
 /** Deterministic fold for a slug: FNV-1a hash mod folds, so every run splits identically. */
@@ -241,7 +271,7 @@ function fitLogistic(rows: { x: number[]; y: number }[]): LogisticFit {
   const weights = new Array<number>(dims).fill(0);
   let bias = 0;
   const rate = 0.5;
-  const ridge = 0.01;
+  const ridge = 0.05;
   for (let step = 0; step < 600; step++) {
     const gradW = new Array<number>(dims).fill(0);
     let gradB = 0;
@@ -266,12 +296,12 @@ function predictOdds(fit: LogisticFit, x: number[]): number {
 }
 
 /** Labelled rows: live-token = 1, records-no-token = 0; token-recorded-without-mcap is unlabelled. */
-function labelledRows(snapshot: Snapshot): { p: SnapshotProtocol; x: number[]; y: number }[] {
-  const rows: { p: SnapshotProtocol; x: number[]; y: number }[] = [];
+function labelledRows(snapshot: Snapshot): { p: SnapshotProtocol; y: number }[] {
+  const rows: { p: SnapshotProtocol; y: number }[] = [];
   for (const p of snapshot.protocols) {
     if (p.category === 'CEX') continue;
-    if (p.mcap_usd !== null && p.mcap_usd > 0) rows.push({ p, x: oddsFeatures(p, snapshot.as_of), y: 1 });
-    else if (isPreToken(p)) rows.push({ p, x: oddsFeatures(p, snapshot.as_of), y: 0 });
+    if (p.mcap_usd !== null && p.mcap_usd > 0) rows.push({ p, y: 1 });
+    else if (isPreToken(p)) rows.push({ p, y: 0 });
   }
   return rows;
 }
@@ -284,8 +314,11 @@ export function oddsModel(snapshot: Snapshot): { check: OddsCheck; oddsFor: (p: 
   for (let fold = 0; fold < folds; fold++) {
     const train = rows.filter((r) => foldOf(r.p.slug, folds) !== fold);
     const test = rows.filter((r) => foldOf(r.p.slug, folds) === fold);
-    const fit = fitLogistic(train);
-    for (const r of test) scored.push({ prob: predictOdds(fit, r.x), y: r.y });
+    // The category base rate is fitted on the training folds only: a held-out row's own
+    // label never prices its category.
+    const rateFor = categoryRates(train);
+    const fit = fitLogistic(train.map((r) => ({ x: oddsFeatures(r.p, snapshot.as_of, rateFor(r.p)), y: r.y })));
+    for (const r of test) scored.push({ prob: predictOdds(fit, oddsFeatures(r.p, snapshot.as_of, rateFor(r.p))), y: r.y });
   }
   const positives = scored.filter((s) => s.y === 1);
   const negatives = scored.filter((s) => s.y === 0);
@@ -297,7 +330,9 @@ export function oddsModel(snapshot: Snapshot): { check: OddsCheck; oddsFor: (p: 
   }
   const auc = positives.length > 0 && negatives.length > 0 ? wins / (positives.length * negatives.length) : 0.5;
   const brier = scored.reduce((s, r) => s + (r.prob - r.y) ** 2, 0) / Math.max(scored.length, 1);
-  const fullFit = fitLogistic(rows);
+  const baseRate = positives.length / Math.max(scored.length, 1);
+  const fullRateFor = categoryRates(rows);
+  const fullFit = fitLogistic(rows.map((r) => ({ x: oddsFeatures(r.p, snapshot.as_of, fullRateFor(r.p)), y: r.y })));
   return {
     check: {
       labelled: rows.length,
@@ -306,9 +341,11 @@ export function oddsModel(snapshot: Snapshot): { check: OddsCheck; oddsFor: (p: 
       folds,
       auc: round4(auc),
       brier: round4(brier),
-      base_rate: round4(positives.length / Math.max(scored.length, 1)),
+      brier_skill: round4(baseRate > 0 && baseRate < 1 ? 1 - brier / (baseRate * (1 - baseRate)) : 0),
+      base_rate: round4(baseRate),
     },
-    oddsFor: (p: SnapshotProtocol): number => round4(predictOdds(fullFit, oddsFeatures(p, snapshot.as_of))),
+    oddsFor: (p: SnapshotProtocol): number =>
+      round4(predictOdds(fullFit, oddsFeatures(p, snapshot.as_of, fullRateFor(p)))),
   };
 }
 

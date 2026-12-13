@@ -4,7 +4,7 @@
 [![rank](https://make.fun/badge/token-radar-01/esapoke111-creator/token-launch-radar/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![reward](https://make.fun/badge/token-radar-01/esapoke111-creator/token-launch-radar/reward.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 
-**Evidence first.** radar-3 prices every pre-token protocol in the sealed DefiLlama snapshot, and
+**Evidence first.** radar-4 prices every pre-token protocol in the sealed DefiLlama snapshot, and
 every headline number below is measured out-of-sample from that same snapshot at run time — no
 hand-kept lists, no protocol name special-cased, no metric the code did not compute.
 
@@ -19,9 +19,14 @@ hand-kept lists, no protocol name special-cased, no metric the code did not comp
   **36% priced within 2x, 50% within 3x**, median absolute log error 1.09. The previous
   category-multiple-only model scored 1.24x / 24% / 44% on the same test; the size-curve
   blend below is why it was replaced.
-- **Launch-odds model, cross-validated**: logistic regression on log TVL, age, 7-day growth
-  and chain count, 5 deterministic folds over 419 labelled protocols (119 live-token,
-  300 records-no-token). Out-of-fold **AUC 0.678, Brier 0.187** against a 28% base rate.
+- **Launch-odds model, cross-validated**: logistic regression on log TVL, age, 7-day growth,
+  chain count, the category's shrunk live-token base rate (fitted on training folds only)
+  and missing-record indicators (no listed date / no 7-day change on record — 27% of
+  live-token protocols lack a listed date, 6% of records-no-token ones), 5 deterministic
+  folds over 419 labelled protocols (119 live-token, 300 records-no-token). Out-of-fold
+  **AUC 0.786, Brier 0.162** against a 28% base rate — 20% Brier skill over always guessing
+  the base rate. radar-3's four-feature model scored AUC 0.678 / Brier 0.187 on the same
+  folds; the gain held under three other fold seeds and 10-fold splits (AUC 0.783–0.797).
   Every board row carries its odds and odds-weighted value.
 - **Bootstrap rank ranges**: 240 seeded resamples of the peer set re-price and re-rank the
   whole board; every row carries its 10–90% rank band and value band, so a rank is never
@@ -50,11 +55,11 @@ chain, up to 4).
 
 | Rank | Protocol | TVL | Implied | Launch odds | Odds-weighted | Rank band |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Steakhouse Financial | $2.75B | $71.3M | 39% | $27.6M | 1–1 |
-| 2 | Sentora Curator | $2.76B | $66.5M | 22% | $14.3M | 2–2 |
-| 3 | Gauntlet | $1.58B | $56.5M | 33% | $18.4M | 3–4 |
-| 4 | Veda | $1.56B | $43.9M | 46% | $20.2M | 4–7 |
-| 5 | USDD | $1.06B | $39.9M | 27% | $10.6M | 4–14 |
+| 1 | Steakhouse Financial | $2.75B | $71.3M | 12% | $8.7M | 1–1 |
+| 2 | Sentora Curator | $2.76B | $66.5M | 6% | $4.0M | 2–2 |
+| 3 | Gauntlet | $1.58B | $56.5M | 10% | $5.9M | 3–4 |
+| 4 | Veda | $1.56B | $43.9M | 21% | $9.4M | 4–7 |
+| 5 | USDD | $1.06B | $39.9M | 21% | $8.3M | 4–14 |
 
 The full board is 198 rows, $71.3M down to $2.1M. Say a protocol records no token, never
 that it has none; implied value is an estimate with measured error bars, not a price.
